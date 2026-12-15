@@ -11,7 +11,7 @@ const { SessionSidebar, nearestEnabledKey, handOffDisabledKeyFocus, sameIdsOr } 
 const { buildSessionTree, getRowOffsets, getVisibleRowIndices } = await jiti.import("@/lib/session-tree.ts");
 const { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MIN_WIDTH } = await jiti.import("@/lib/panel-layout.ts");
 
-const source = await readFile(new URL("./SessionSidebar.tsx", import.meta.url), "utf8");
+const source = (await readFile(new URL("./SessionSidebar.tsx", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
 const globalStyles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
 const sidebarStyles = await readFile(new URL("../app/sidebar.css", import.meta.url), "utf8");
 const explorerSource = await readFile(new URL("./FileExplorer.tsx", import.meta.url), "utf8");
@@ -113,7 +113,7 @@ test("subagents fold into their main session row, which carries their running, u
 
 test("a deleted family's stored drafts go with it, only once the server deleted it", async () => {
   const { deleteSessionFamily } = await jiti.import("../lib/sidebar-actions.ts");
-  const { clearDraft, getDraft, setDraft } = await jiti.import("@/lib/draft-store");
+  const { clearDraft, getDraft, setDraft } = await jiti.import("../lib/draft-store.ts");
   const ids = ["main", "side", "worker", "other"];
   for (const ok of [true, false]) {
     for (const id of ids) setDraft(id, { value: `draft of ${id}`, images: [] });
