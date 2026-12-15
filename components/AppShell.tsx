@@ -40,6 +40,7 @@ import {
   showBrowserNotification,
 } from "@/lib/browser-notifications";
 import { setupPushSubscription } from "@/lib/push-client";
+import { browserTabLabel, mountBrowserTabTitle } from "@/lib/browser-tab-title";
 import { startPageVisibilityTracking } from "@/lib/page-debug";
 import type { DebugClientSession } from "@/lib/debug-types";
 import { getInitialNavigation, linkedSessionId, withTabOpen } from "@/lib/initial-navigation";
@@ -1701,19 +1702,12 @@ export function AppShell() {
   const activeFileTab = fileTabs.find((tab) => tab.id === activeFileTabId) ?? null;
   // Subagent work tabs: like files, only the active one is mounted.
   const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
-  const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
-  const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";
-
-  useEffect(() => {
-    const syncWindowTitle = () => {
-      if (document.title !== windowTitle) document.title = windowTitle;
-    };
-
-    syncWindowTitle();
-    const observer = new MutationObserver(syncWindowTitle);
-    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
-  }, [windowTitle]);
+  // The sidebar may still be reporting the previous project just after a switch.
+  const projectAlias = sidebarNewSessionContext?.cwd === projectTrustCwd ? sidebarNewSessionContext.project.alias : undefined;
+  const sessionName = selectedSession?.name;
+  const firstMessage = selectedSession?.firstMessage;
+  const tabLabel = useMemo(() => browserTabLabel(sessionName, firstMessage, projectAlias), [sessionName, firstMessage, projectAlias]);
+  useEffect(() => mountBrowserTabTitle(tabLabel), [tabLabel]);
 
   const sidebarContent = (
     <>

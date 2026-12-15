@@ -29,6 +29,9 @@
 ## Terminal font size (`terminalFontSize()` in `hooks/useChatAppearance.ts`)
 - The terminal has no size setting of its own (#1277): it follows General's chat font size the way code blocks do, the same step from its own 13px at the 14px default (`terminalFontSize()`: chat − 1, so 11–23px). A slider move sets `terminal.options.fontSize` on the live xterm and refits through the panel's `fitAndResize`; the refit's `onResize` sends the new cols/rows to the PTY, the same path as a window resize.
 
+## Browser tab title (`lib/browser-tab-title.ts`, `components/AppShell.tsx`)
+- The tab shows the selected session's name, or the first line of its first message, plus the project's custom display name when set. A fresh tab without either stays `Pi Web`; the folder name is never substituted. Only a visible, focused tab scrolls a long label; blur, hiding the tab or reduced motion restores the complete title. Browsers don't expose the tab strip's actual width, so the cutoff is an estimate in the tab font. The whole title (including `- Pi Web`) rotates on a fixed 350 ms beat, like [Tooljutsu's tab-title marquee](https://tooljutsu.com/utility/tab-title-changer/). Each step starts on a visible grapheme: a compound emoji stays intact and the spaces the browser trims do not add a beat at a word or loop boundary.
+
 ## Sidebar breakpoint (`components/AppShell.tsx`)
 - The mobile drawer starts closed on entering the mobile breakpoint. Desktop open state is remembered separately, seeded from the URL's initial `sidebarCollapsed` value and updated only by explicit desktop toggles. Returning to desktop restores that preference; mobile drawer toggles, backdrop clicks and toolbar actions must not replace it.
 
