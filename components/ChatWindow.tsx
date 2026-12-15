@@ -1,4 +1,5 @@
 "use client";
+import { isInterruptedTail } from "@/lib/interrupted-turn";
 import type { Translate } from "@/lib/i18n/types";
 import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
 import { isHiddenRelation, SIDE_BOUNDARY_MESSAGE_TYPE } from "@/lib/session-family";
@@ -391,7 +392,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     isNew,
     editEntryId,
     sessionIdRef, agentRunningRef,
-    handleSend, handleAbort, startSideChat, handleFork, forkIntoCwd, handleEditContent, cancelEdit, handleModelChange,
+    handleSend, handleResumeTurn, handleAbort, startSideChat, handleFork, forkIntoCwd, handleEditContent, cancelEdit, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,
@@ -1540,6 +1541,27 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
             </div>
           </div>
         )}
+        {/* Keep continuation reachable even when the transcript restores an earlier scroll position. */}
+        {session && !sessionRunning && !sessionBusy && !extensionUiWaiting
+          && !isStreaming && !isCompacting && !retryInfo
+          && !editEntryId && !missingCwd && !modelSwitching && entryIds[messages.length - 1]
+          && isInterruptedTail(messages.at(-1)) && (
+            <div
+              className="flex shrink-0 justify-center py-2"
+              style={{ marginRight: `calc(${isMobile ? 0 : CHAT_MINIMAP_WIDTH}px + var(--chat-scrollbar, 0px))` }}
+            >
+              <button
+                type="button"
+                className="flex min-h-9 items-center gap-1.5 rounded-full border border-current/20 px-4 text-sm font-medium hover:bg-current/5"
+                onClick={() => void handleResumeTurn(entryIds[messages.length - 1])}
+              >
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M4 2.5v11L13 8z" />
+                </svg>
+                {t("chat.resumeTurn")}
+              </button>
+            </div>
+          )}
         {chatInputElement}
         <ExtensionStatusBar
           statuses={extensionStatuses}

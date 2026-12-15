@@ -41,3 +41,11 @@ test("the composer's column centres in the transcript's box, its scrollbar gutte
   // The scroll-to-bottom button centres over the same column.
   assert.match(chatWindow, /right: `calc\(\$\{isMobile \? 0 : CHAT_MINIMAP_WIDTH\}px \+ var\(--chat-scrollbar, 0px\)\)`,\s*display: "flex",\s*justifyContent: "center",/);
 });
+
+test("continue task stays above the composer outside the scrolling transcript", () => {
+  const transcriptEnd = chatWindow.indexOf("ref={promptAnchorSpacerRef}");
+  const jump = chatWindow.indexOf("onClick={scrollToLatest}");
+  const resume = chatWindow.indexOf('t("chat.resumeTurn")');
+  const composer = chatWindow.indexOf("{chatInputElement}");
+  assert.ok(transcriptEnd >= 0 && transcriptEnd < jump && jump < resume && resume < composer);
+});
