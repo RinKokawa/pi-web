@@ -44,6 +44,7 @@ import {
   showBrowserNotification,
 } from "@/lib/browser-notifications";
 import { setupPushSubscription } from "@/lib/push-client";
+import { projectNameOf } from "@/lib/session-tree";
 import { browserTabLabel, mountBrowserTabTitle } from "@/lib/browser-tab-title";
 import { startPageVisibilityTracking } from "@/lib/page-debug";
 import type { DebugClientSession } from "@/lib/debug-types";
@@ -1770,10 +1771,12 @@ export function AppShell() {
   const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
   const activeLongLivedTab = longLivedTabs.find((tab) => tab.id === activeFileTabId) ?? null;
   // The sidebar may still be reporting the previous project just after a switch.
-  const projectAlias = sidebarNewSessionContext?.cwd === projectTrustCwd ? sidebarNewSessionContext.project.alias : undefined;
+  const tabProject = sidebarNewSessionContext?.cwd === projectTrustCwd ? sidebarNewSessionContext.project : undefined;
+  const tabProjectRoot = tabProject?.root || selectedSession?.projectRoot || projectTrustCwd;
+  const tabProjectName = tabProject?.alias || (tabProjectRoot ? projectNameOf(tabProjectRoot) : undefined);
   const sessionName = selectedSession?.name;
   const firstMessage = selectedSession?.firstMessage;
-  const tabLabel = useMemo(() => browserTabLabel(sessionName, firstMessage, projectAlias), [sessionName, firstMessage, projectAlias]);
+  const tabLabel = useMemo(() => browserTabLabel(sessionName, firstMessage, tabProjectName), [sessionName, firstMessage, tabProjectName]);
   useEffect(() => mountBrowserTabTitle(tabLabel), [tabLabel]);
 
   const sidebarContent = (
