@@ -388,10 +388,26 @@ a.session-tree-main {
   white-space: nowrap;
 }
 
-/* A pinned row's project: meta, in the time's type (.session-tree-meta). */
+/* In recent and pinned rows, let the title and branch give way to the
+   project first. Keep a little room for the title even on a narrow screen. */
+.session-tree-main:has(.session-tree-project) .session-tree-title {
+  flex-basis: 4em;
+}
+
+.session-tree-main:has(.session-tree-project) .session-tree-branch {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 18%;
+}
+
+.session-tree-session .session-tree-main .session-tree-meta:has(.session-tree-project) {
+  display: flex;
+  max-width: calc(100% - 5rem);
+}
+
 .session-tree-project {
   display: inline-block;
-  max-width: 70px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
@@ -740,6 +756,7 @@ a.session-tree-main {
 }
 
 .session-tree-group-toggle {
+  container-type: inline-size;
   display: flex;
   flex: 1;
   align-items: center;
@@ -790,6 +807,15 @@ a.session-tree-main {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+}
+
+/* On narrow project headers keep the status icons and their accessible
+   counts, leaving the rest of the line to the project name. */
+@container (max-width: 240px) {
+  .session-tree-group-toggle .session-tree-summary {
+    font-size: 0;
+    gap: 4px;
+  }
 }
 
 .session-tree-summary-running svg {
