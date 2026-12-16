@@ -1141,10 +1141,6 @@ a.session-tree-main {
   min-width: max-content;
 }
 
-.sidebar-tabs-list + .sidebar-header-spacer {
-  display: none;
-}
-
 /* The chat bar's cells: a 2px line on top that takes the accent when the
    cell is the one chosen (a tab, the open search). */
 .sidebar-tab,
@@ -1266,9 +1262,116 @@ a.session-tree-main {
   outline-offset: 1px;
 }
 
-.sidebar-header-spacer {
+.project-filter {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 28px;
+}
+
+.project-filter button {
+  color: var(--text);
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.project-filter button:hover,
+.project-filter-trigger[aria-expanded="true"] {
+  background: var(--bg-hover);
+}
+
+.project-filter .project-filter-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  padding: 5px;
+  color: var(--text-muted);
+}
+
+.project-filter-trigger svg {
+  flex: none;
+}
+
+.project-filter-trigger span,
+.project-filter-option span,
+.project-filter-option small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-filter .project-filter-trigger[data-filtered="true"],
+.project-filter .project-filter-option[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--bg-selected);
+}
+
+.project-filter-panel {
+  position: absolute;
+  inset: calc(var(--top-bar-height) + 3px) 6px auto;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  max-height: min(420px, calc(100% - var(--top-bar-height) - 12px));
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: 0 8px 24px #0002;
+}
+
+.project-filter-panel input {
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.project-filter-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.project-filter-row {
+  display: flex;
+  margin-top: 2px;
+}
+
+.project-filter-option {
+  flex: 1 0 auto;
+  text-align: left;
+  padding: 6px 8px;
+}
+
+.project-filter-row .project-filter-option {
   flex: 1;
   min-width: 0;
+}
+
+.project-filter-option small,
+.project-filter-empty {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.project-filter-empty {
+  padding: 10px 8px;
+}
+
+.project-filter .project-filter-star {
+  width: 36px;
+  color: var(--text-muted);
+  font-size: 18px;
+}
+
+.project-filter .project-filter-star[aria-pressed="true"] {
+  color: var(--accent);
 }
 
 .sidebar-new-button {

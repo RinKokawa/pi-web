@@ -9,7 +9,8 @@ import type { SessionInfo } from "@/lib/types";
 import { workspaceKeyOf } from "@/lib/workspace-memory";
 import type { SessionSearchResponse } from "@/lib/session-search";
 
-export function SessionSearch({ open, query, children, selectedSessionId, onSelectSession, onSelectSideChat, sessions, archivedSessionIds, projectNames }: {
+export function SessionSearch({ open, query, projectFilter, children, selectedSessionId, onSelectSession, onSelectSideChat, sessions, archivedSessionIds, projectNames }: {
+  projectFilter?: string;
   open: boolean;
   query: string;
   children: ReactNode;
@@ -26,7 +27,8 @@ export function SessionSearch({ open, query, children, selectedSessionId, onSele
 }) {
   const { t, locale } = useI18n();
   const [state, setState] = useState<{ query: string; response?: SessionSearchResponse; failed?: boolean }>({ query: "" });
-  const search = query.trim();
+  const term = query.trim();
+  const search = term && new URLSearchParams(projectFilter ? { q: term, project: projectFilter } : { q: term }).toString();
   const response = state.query === search ? state.response : undefined;
   const failed = state.query === search && state.failed;
 
@@ -46,7 +48,7 @@ export function SessionSearch({ open, query, children, selectedSessionId, onSele
     setState({ query: search });
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/sessions/search?${new URLSearchParams({ q: search })}`, { signal: controller.signal });
+        const res = await fetch(`/api/sessions/search?${search}`, { signal: controller.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json() as SessionSearchResponse;
         if (!controller.signal.aborted) setState({ query: search, response: data });

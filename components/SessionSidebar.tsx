@@ -119,6 +119,7 @@ import {
 import { isPageAttended, subscribePageAttention } from "@/lib/user-attention";
 import { useFilesPlacement } from "@/hooks/useFilesPlacement";
 import { useI18n } from "@/hooks/useI18n";
+import { ProjectFilter } from "./ProjectFilter";
 import { useIsMobile, useTouchRows } from "@/hooks/useIsMobile";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
@@ -555,6 +556,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const [fileSearchOpen, setFileSearchOpen] = useState(false);
   const [sessionSearchOpen, setSessionSearchOpen] = useState(false);
   const [sessionSearchQuery, setSessionSearchQuery] = useState("");
+  const [filterChoice, setFilterChoice] = useState<ProjectChoice | null>(null);
+  const projectFilter = filterChoice?.key;
   const [changesCount, setChangesCount] = useState(0);
   const [changesCollapsed, setChangesCollapsed] = useState(true);
   const [showIgnoredFiles, setShowIgnoredFiles] = useState(false);
@@ -1288,14 +1291,20 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     openFolderForNewSession((target) => startNewSessionInRef.current(target), opener);
   }, [openFolderForNewSession]);
 
-  // Header "+": a new session in the sidebar's current cwd (worktree).
+  const headerTarget = filterChoice && filterChoice.key !== selectedProject?.key
+    ? newSessionTargetForProject({ ...filterChoice, current: false }, newSessionCwd)
+    : null;
+  const headerCwd = headerTarget?.cwd ?? newSessionCwd;
+  const headerCwdGone = !headerTarget && newSessionCwdGone;
+
+  // Header "+": prefer the filter, keeping the current project's worktree.
   // Ctrl+Alt+N calls it with no opener: focus goes back where it was.
   const handleNewSession = useCallback((opener?: HTMLElement) => {
-    if (!newSessionCwd) return false;
-    if (newSessionCwdGone) askFolderForNewSession(opener ?? focusedElement());
-    else startNewSessionIn({ cwd: newSessionCwd });
+    if (!headerCwd) return false;
+    if (headerCwdGone) askFolderForNewSession(opener ?? focusedElement());
+    else startNewSessionIn(headerTarget ?? { cwd: headerCwd });
     return true;
-  }, [askFolderForNewSession, newSessionCwd, newSessionCwdGone, startNewSessionIn]);
+  }, [askFolderForNewSession, headerCwd, headerCwdGone, headerTarget, startNewSessionIn]);
   startNewSessionRef.current = () => handleNewSession();
 
   const recentProjects = useMemo(() => getRecentProjects(allSessions), [allSessions]);
@@ -1381,6 +1390,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     [today, recentCollapsed, recentSort],
   );
   const model = useMemo(() => buildSessionTree({
+    projectFilter,
     sessions: allSessions,
     uiState,
     runningIds: runningSessionIds,
@@ -1393,12 +1403,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     pinnedCollapsed,
     listMode,
     recent: recentList,
-  }), [allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
+  }), [projectFilter, allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
   // Built while the archive view is rendered, its way out included: it
   // leaves as it was, not empty.
   const archiveMounted = archiveMotion.archiveMounted;
   const archiveCollapsedSet = useMemo(() => new Set(archiveCollapsed), [archiveCollapsed]);
   const archiveRows = useMemo(() => (archiveMounted ? buildArchiveRows({
+    projectFilter,
     sessions: allSessions,
     uiState,
     runningIds: runningSessionIds,
@@ -1407,7 +1418,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     selectedSessionId,
     currentProject,
     collapsed: archiveCollapsedSet,
-  }) : []), [archiveMounted, allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, archiveCollapsedSet]);
+  }) : []), [projectFilter, archiveMounted, allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, archiveCollapsedSet]);
   // The archive's projects, top to bottom, folded or not.
   const archiveGroups = useMemo(
     () => archiveRows.flatMap((row) => (row.kind === "archive-group" ? [row] : [])),
@@ -2196,8 +2207,10 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
 
   const archiveDeleteIds = useCallback((scope: ArchiveDeleteScope | { projectKey: string }) => archivedFamilyIds(
     treeSelectionInput,
-    scope === "all" ? {} : scope === "old" ? { archivedBefore: Date.now() - ARCHIVED_DELETE_AFTER_MS } : scope,
-  ), [treeSelectionInput]);
+    typeof scope === "string"
+      ? { projectKey: projectFilter, archivedBefore: scope === "old" ? Date.now() - ARCHIVED_DELETE_AFTER_MS : undefined }
+      : scope,
+  ), [treeSelectionInput, projectFilter]);
 
   const deleteArchived = useCallback((scope: ArchiveDeleteScope | { projectKey: string }) => {
     const ids = archiveDeleteIds(scope);
@@ -2273,11 +2286,12 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const setAllGroupsExpanded = useCallback((expanded: (project: SidebarProject) => boolean) => {
     const next = { ...groupExpansion };
     for (const project of model.projects) {
+      if (projectFilter && project.key !== projectFilter) continue;
       delete next[project.key];
       next[project.key] = expanded(project);
     }
     saveGroupChoices(next, null);
-  }, [groupExpansion, model.projects, saveGroupChoices]);
+  }, [groupExpansion, model.projects, projectFilter, saveGroupChoices]);
 
   // Expanding or collapsing a group only changes the view: it never moves the
   // cwd (picking a project does that, in the files tab). With Alt, every
@@ -2754,14 +2768,25 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
             </button>
           </div>
         )}
-        <span className="sidebar-header-spacer" />
+        <ProjectFilter
+          projects={projectChoiceList}
+          selected={projectChoiceList.find((item) => item.key === projectFilter) ?? filterChoice}
+          pinned={(key) => projectByKey.get(key)?.pinned ?? false}
+          onSelect={(project) => {
+            setFilterChoice(project);
+            if (project) saveGroupChoices({ ...groupExpansion, [project.key]: true }, [project.key]);
+          }}
+          onPin={(project, pinned) => {
+            void applyUiState({ action: "pin-project", projectKey: project.key, root: project.root, pinned });
+          }}
+        />
         <button
           type="button"
           className="sidebar-new-button"
           onClick={(event) => handleNewSession(event.currentTarget)}
-          disabled={!newSessionCwd}
-          title={newSessionCwd
-            ? t(newSessionCwdGone ? "sidebar.newSessionFolderGone" : "sidebar.newSessionTitle", { path: newSessionCwd })
+          disabled={!headerCwd}
+          title={headerCwd
+            ? t(headerCwdGone ? "sidebar.newSessionFolderGone" : "sidebar.newSessionTitle", { path: headerCwd })
             : t("sidebar.selectProject")}
         >
           <PlusIcon size={12} />
@@ -2823,8 +2848,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
               autoFocus
               value={sessionSearchQuery}
               maxLength={200}
-              aria-label={t("sidebar.searchSessions")}
-              placeholder={t("sidebar.searchSessions")}
+              aria-label={t(projectFilter ? "sidebar.searchInProject" : "sidebar.searchSessions")}
+              placeholder={t(projectFilter ? "sidebar.searchInProject" : "sidebar.searchSessions")}
               onChange={(event) => setSessionSearchQuery(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
@@ -2839,6 +2864,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
         <SessionSearch
           open={sessionSearchOpen}
           query={sessionSearchQuery}
+          projectFilter={projectFilter}
           selectedSessionId={selectedSessionId}
           onSelectSession={handleSelectSessionFromList}
           onSelectSideChat={onSelectSideChat}

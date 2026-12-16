@@ -94,6 +94,7 @@ export type SidebarRow =
   | { kind: "archive-group"; key: string; project: SidebarProject; count: number; expanded: boolean };
 
 export interface SessionTreeInput {
+  projectFilter?: string;
   /** The full catalog (allSessions), subagents included. */
   sessions: readonly SessionInfo[];
   uiState: SessionUiState;
@@ -506,7 +507,7 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
 
   for (const family of families) {
     if (isFamilyArchived(family, uiState, runningIds)) {
-      archivedCount++;
+      if (!input.projectFilter || familyProjectKey(family) === input.projectFilter) archivedCount++;
       continue;
     }
     resolver.noteFamily(family);
@@ -515,10 +516,10 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     projectActivity.set(key, Math.max(projectActivity.get(key) ?? -Infinity, activity));
     if (!family.root.transient) savedKeys.add(key);
     if (isFamilyPinned(family, uiState, runningIds)) {
-      pinnedFamilies.push(family);
+      if (!input.projectFilter || key === input.projectFilter) pinnedFamilies.push(family);
       continue;
     }
-    otherFamilies.push(family);
+    if (!input.projectFilter || key === input.projectFilter) otherFamilies.push(family);
     const list = projectFamilies.get(key);
     if (list) list.push(family);
     else projectFamilies.set(key, [family]);
@@ -604,7 +605,11 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     return { rows, projects: orderedProjects, archivedCount, unorderedKeysByBand, projectKeysToRecord };
   }
 
-  for (const [index, project] of orderedProjects.entries()) {
+  // Keep the complete catalog for the picker and persisted project order.
+  const visibleProjects = input.projectFilter
+    ? orderedProjects.filter((project) => project.key === input.projectFilter)
+    : orderedProjects;
+  for (const [index, project] of visibleProjects.entries()) {
     // A gap between two groups, open or folded (#1338): headers right on the
     // rows above them read as one list.
     if (index > 0) rows.push({ kind: "spacer", key: `group-spacer:${project.key}` });
@@ -627,7 +632,7 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
 
   // One spacer parts the groups from the footer, as one parts the pinned
   // section from them.
-  if (orderedProjects.length > 0) rows.push({ kind: "spacer", key: "footer-spacer" });
+  if (visibleProjects.length > 0) rows.push({ kind: "spacer", key: "footer-spacer" });
   rows.push({ kind: "footer-open", key: "footer-open" });
   if (archivedCount > 0) rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
 
@@ -718,7 +723,7 @@ export function nextProjectKeysToRecord(toRecord: readonly string[], sent: Reado
  */
 export function buildArchiveRows(
   input: Pick<SessionTreeInput, "sessions" | "uiState" | "runningIds" | "awaitingIds" | "unreadIds" | "selectedSessionId" | "currentProject">
-    & { collapsed?: ReadonlySet<string> },
+    & { collapsed?: ReadonlySet<string>; projectFilter?: string },
 ): SidebarRow[] {
   const { uiState, runningIds } = input;
   const flags: FamilyFlagsInput = input;
@@ -730,6 +735,7 @@ export function buildArchiveRows(
     resolver.noteFamily(family);
     const archivedAt = finiteNumber(familyEntry(uiState, family.root.id)?.archivedAt) ?? 0;
     const key = familyProjectKey(family);
+    if (input.projectFilter && key !== input.projectFilter) continue;
     const group = groups.get(key);
     if (group) {
       group.families.push({ family, archivedAt });
