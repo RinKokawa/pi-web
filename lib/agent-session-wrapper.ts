@@ -1,4 +1,4 @@
-import { isInterruptedTail } from "./interrupted-turn";
+import { dedupeResumeMessages, isInterruptedTail } from "./interrupted-turn";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { PiWebAgentEvent, ServerAgentEvent } from "./agent-events";
 import { getAgentDir, SessionManager, type AgentSessionEvent, type ModelRuntime } from "@earendil-works/pi-coding-agent";
@@ -467,6 +467,13 @@ export class AgentSessionWrapper {
     this.deferredStartupModel = options.deferredStartupModel ?? null;
     this.builtOnModel = inner.model && `${inner.model.provider}/${inner.model.id}`;
     this.builtOnThinkingLevel = inner.agent?.state?.thinkingLevel;
+    if (inner.agent) {
+      const transform = inner.agent.transformContext?.bind(inner.agent);
+      inner.agent.transformContext = async (messages, signal) => {
+        const context = dedupeResumeMessages(messages);
+        return transform ? transform(context, signal) : context;
+      };
+    }
     this.startupNotices = options.startupIssues ? [] : null;
     for (const issue of options.startupIssues ?? []) this.notifyIssue(issue);
 
