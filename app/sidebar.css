@@ -1262,6 +1262,23 @@ a.session-tree-main {
   outline-offset: 1px;
 }
 
+.sidebar-brand ~ .sidebar-new-button {
+  padding: 0 6px;
+  gap: 3px;
+}
+
+.sidebar-brand ~ .sidebar-search-toggle {
+  width: min(32px, var(--top-bar-height));
+}
+
+.sidebar-header:not([data-fit="2"]) .project-filter {
+  min-width: 68px;
+}
+
+.sidebar-tabs-list + .project-filter {
+  flex: 2 1 68px;
+}
+
 .project-filter {
   display: flex;
   align-items: center;
@@ -1285,9 +1302,9 @@ a.session-tree-main {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   width: 100%;
-  padding: 5px;
+  padding: 5px 3px;
   color: var(--text-muted);
 }
 
