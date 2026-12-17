@@ -55,7 +55,7 @@ export type SidebarMenuItem =
       /** A choice: shows a check mark (true) or an empty slot (false) instead of `icon`. */
       checked?: boolean;
       mono?: boolean;
-      /** A path (or a branch): cut at its left, where it differs least. */
+      /** A path or branch that wraps rather than truncates. */
       path?: boolean;
       danger?: boolean;
       disabled?: boolean;
@@ -123,7 +123,7 @@ export interface SidebarMenuProps {
    * the menu has closed.
    */
   returnFocusTo?: HTMLElement | null;
-  /** Desktop width in px. */
+  /** Desktop width in px (minimum for classic menus). */
   width?: number;
   /**
    * The files tab's project and worktree menus on a desktop: the look of the
@@ -543,7 +543,7 @@ export function SidebarMenuSurface({
         className={classic ? "sidebar-menu is-classic" : "sidebar-menu"}
         role={menuRole ?? "dialog"}
         aria-label={ariaLabel}
-        style={{ width }}
+        style={classic ? { minWidth: `min(${width}px, calc(100vw - 16px))` } : { width }}
         {...isolateEvents}
       >
         {body}

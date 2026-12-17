@@ -222,10 +222,10 @@
   font-size: 12px;
 }
 
-/* A path or a branch, cut at its left (rtl), the text itself kept left to right. */
+/* Wrap only when the longest path or branch exceeds the viewport. */
 .sidebar-menu-label.is-path {
-  direction: rtl;
-  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .sidebar-menu-label.is-path > span {
@@ -237,6 +237,7 @@
    Rows divided by lines, 11px, paths and branches in code type, a 10px check
    (accent) where the icon goes, the folder actions after a double line. */
 .sidebar-menu.is-classic {
+  width: max-content;
   padding: 0;
 }
 

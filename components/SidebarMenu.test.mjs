@@ -283,7 +283,7 @@ test("a filter shows once a menu has enough choices, and narrows only the choice
   assert.deepEqual(ids("nothing"), ["separator", "open-folder"]);
 });
 
-test("a classic menu: main's dropdown look, paths cut at their left, a footer and a row of its own", () => {
+test("a classic menu: main's dropdown look, content-sized paths, a footer and a row of its own", () => {
   const classicItems = [
     { type: "item", id: "app", label: "~/work/app", mono: true, path: true, title: "/home/me/work/app", checked: true, onSelect: noop },
     { type: "custom", id: "feature", content: h("div", { className: "question" }, h("button", { type: "button", "data-sidebar-menu-item": "" }, "Force")) },
@@ -293,7 +293,7 @@ test("a classic menu: main's dropdown look, paths cut at their left, a footer an
   // A footer stands after the list, so the surface is a dialog holding a menu.
   assert.match(html, /^<div class="sidebar-menu is-classic" role="dialog" aria-label="Session actions"[^>]*><div role="menu" aria-label="Session actions">/);
   assert.match(html, /<\/div><form class="footer">New worktree<\/form><\/div>$/);
-  // A path is cut at its left, the text kept left to right.
+  assert.match(html, /style="min-width:min\(208px, calc\(100vw - 16px\)\)"/);
   assert.match(html, /<span class="sidebar-menu-label is-mono is-path"><span>~\/work\/app<\/span><\/span>/);
   // A custom entry shows as given, in its place.
   assert.match(html, /<div class="sidebar-menu-custom" role="none"><div class="question"><button type="button" data-sidebar-menu-item="">Force<\/button><\/div><\/div>/);
