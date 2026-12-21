@@ -10,7 +10,7 @@ const jiti = createJiti(import.meta.url, {
 const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { ChatInput, ModelErrorBanner, ModelScopeWarningBanner, RUN_END_CLICK_GUARD_MS, filterModelOptions, isRunEndStrayClick, modelSupportsImageInput, stacksComposerLayout } = await jiti.import("./ChatInput.tsx");
-const { autoGrowTextarea, scrollTextareaCaretIntoView, replaceLinksWithMarkdown, replaceTextareaRange } = await jiti.import("../lib/composer-textarea.ts");
+const { bracketInsertion, autoGrowTextarea, scrollTextareaCaretIntoView, replaceLinksWithMarkdown, replaceTextareaRange } = await jiti.import("../lib/composer-textarea.ts");
 const { attachPickedFiles, canRestoreUserMessage, getUserMessageText, getUserMessageDraftImages, readImageFile } = await jiti.import("../lib/composer-images.ts");
 const { canRunBuiltinSlashCommandWhileStreaming, isExactSlashCommand, offersBuiltinSlashCommandWhileStreaming, submitsSlashCommandOnEnter } = await jiti.import("../lib/composer-slash-commands.ts");
 const { cycleListIndex, getUpwardMenuMaxHeight } = await jiti.import("../lib/composer-menus.ts");
@@ -1224,4 +1224,12 @@ test("a programmatic caret at the end scrolls an overflowing box to its bottom, 
   const mid = fake("many\nlines", 3, 320);
   scrollTextareaCaretIntoView(mid);
   assert.equal(mid.scrollTop, 0, "a mid-text caret leaves the scroll alone");
+});
+
+test("Chinese brackets pair only at the end or before a space, including IME pairs", () => {
+  for (const input of ["【", "【】"]) {
+    for (const next of [undefined, " ", "　"]) assert.equal(bracketInsertion(input, next), "【】");
+    for (const next of ["文", "a", "】", "，", "\n", "\t"]) assert.equal(bracketInsertion(input, next), "【");
+  }
+  for (const input of [null, "】", "【内容】", "["]) assert.equal(bracketInsertion(input, " "), null);
 });

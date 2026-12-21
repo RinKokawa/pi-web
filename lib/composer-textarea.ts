@@ -1,6 +1,52 @@
 // The composer's textarea: replacing a range as typing would (undoable), pasted
 // links as Markdown, growing with its text, and keeping the caret in view.
 
+// Some input methods commit both brackets in a single edit.
+export function bracketInsertion(data: string | null, next: string | undefined): string | null {
+  if (data !== "【" && data !== "【】") return null;
+  return next === undefined || next === " " || next === "　" ? "【】" : "【";
+}
+
+export function attachBracketInput(ta: HTMLTextAreaElement): () => void {
+  let pending: { value: string; at: number } | null = null;
+  const capture = () => {
+    pending = ta.selectionStart === ta.selectionEnd ? { value: ta.value, at: ta.selectionStart } : null;
+  };
+  // Wait for the final IME commit. Never rewrite the candidate text or a selection.
+  const finish = (event: CompositionEvent | Event) => {
+    if (!pending || (event instanceof InputEvent && event.isComposing)) return;
+    const { value, at } = pending;
+    pending = null;
+    const data = (event as InputEvent | CompositionEvent).data;
+    const text = bracketInsertion(data, value[at]);
+    if (!data || !text || ta.value !== value.slice(0, at) + data + value.slice(at)) return;
+    if (data !== text) ta.setRangeText(text, at, at + data.length, "end");
+    ta.setSelectionRange(at + 1, at + 1);
+  };
+  const before = (event: InputEvent) => {
+    if (event.isComposing || event.inputType !== "insertText" || ta.selectionStart !== ta.selectionEnd) return;
+    const at = ta.selectionStart;
+    const text = bracketInsertion(event.data, ta.value[at]);
+    if (!text || text === "【" && event.data === text) return;
+    if (!event.cancelable) {
+      capture();
+      return;
+    }
+    event.preventDefault();
+    replaceTextareaRange(ta, at, at, text, 1);
+  };
+  ta.addEventListener("beforeinput", before);
+  ta.addEventListener("compositionstart", capture);
+  ta.addEventListener("compositionend", finish);
+  ta.addEventListener("input", finish);
+  return () => {
+    ta.removeEventListener("beforeinput", before);
+    ta.removeEventListener("compositionstart", capture);
+    ta.removeEventListener("compositionend", finish);
+    ta.removeEventListener("input", finish);
+  };
+}
+
 export function setTextareaRange(textarea: HTMLTextAreaElement, start: number, end: number, text: string): void {
   textarea.setRangeText(text, start, end, "end");
   textarea.dispatchEvent(new Event("input", { bubbles: true }));

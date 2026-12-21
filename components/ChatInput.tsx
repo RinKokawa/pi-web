@@ -70,7 +70,7 @@ import {
   getArgumentCompletionTarget,
   replaceArgumentCompletion,
 } from "@/lib/composer-argument-completion";
-import { replaceTextareaRange, autoGrowTextarea, scrollTextareaCaretIntoView, COMPOSER_MAX_HEIGHT } from "@/lib/composer-textarea";
+import { attachBracketInput, replaceTextareaRange, autoGrowTextarea, scrollTextareaCaretIntoView, COMPOSER_MAX_HEIGHT } from "@/lib/composer-textarea";
 import {
   SlashCommandPaletteItem,
   BUILTIN_SLASH_COMMANDS,
@@ -999,7 +999,11 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
       document.execCommand(edit.text ? "insertText" : "delete", false, edit.text);
     };
     ta.addEventListener("beforeinput", continueList);
-    return () => ta.removeEventListener("beforeinput", continueList);
+    const detachBrackets = attachBracketInput(ta);
+    return () => {
+      detachBrackets();
+      ta.removeEventListener("beforeinput", continueList);
+    };
   }, []);
 
   useEffect(() => {
@@ -2524,6 +2528,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
               argumentCompletionSuppressedRef.current = null;
               lastCompositionEndAtRef.current = Date.now();
               const el = e.currentTarget;
+              valueRef.current = el.value;
               setValue(el.value);
               invalidateArgumentCompletion();
               updateAtQuery(el.value, el.selectionStart);
