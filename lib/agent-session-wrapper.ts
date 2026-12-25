@@ -1,4 +1,5 @@
-import { dedupeResumeMessages, isInterruptedTail } from "./interrupted-turn";
+import { setTimeout as delay } from "node:timers/promises";
+import { dedupeResumeMessages, isConnectionFailure, isInterruptedTail } from "./interrupted-turn";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { PiWebAgentEvent, ServerAgentEvent } from "./agent-events";
 import { getAgentDir, SessionManager, type AgentSessionEvent, type ModelRuntime } from "@earendil-works/pi-coding-agent";
@@ -161,6 +162,9 @@ export function chatOnlyExtensionModelError(provider: string, modelId: string): 
     409,
   );
 }
+
+const RESUME_INSTRUCTION = "Continue the interrupted task from the last confirmed step in the user's language. Check the outcome of any unfinished operation before repeating it.";
+const RECONNECT_DELAYS_MS = [2_000, 5_000, 10_000, 20_000, 40_000, 60_000, 60_000, 60_000];
 
 export const MCP_WAIT_STOPPED_MESSAGE = "Stopped while MCP servers were connecting; the message was not sent.";
 
@@ -366,6 +370,7 @@ export class AgentSessionWrapper {
   private agentRunNeedsCompletion = false;
   // Whether the last run ended because it was stopped (pi 1.1's `agent_settled.aborted`), not finished.
   private lastRunAborted = false;
+  private reconnectWait?: AbortController;
   private readonly manualCompactionWork = new Set<Promise<void>>();
   private readonly compactWithoutContinuation: AgentSessionLike["compact"] | undefined;
   private promptAdmissionTail: Promise<void> = Promise.resolve();
@@ -682,7 +687,7 @@ export class AgentSessionWrapper {
         pendingPrompts: Math.max(0, this.pendingPromptCount - 1),
         bashRunning: inner.isBashRunning === true,
         compacting: inner.isCompacting === true,
-        retrying: inner.isRetrying === true,
+        retrying: inner.isRetrying === true || !!this.reconnectWait,
         queuedMessages: typeof inner.pendingMessageCount === "number" ? inner.pendingMessageCount : 0,
         waitingForMcp: this.mcpPromptWait !== null,
         runningTools: this.activeToolEvents.size,
@@ -1517,13 +1522,17 @@ export class AgentSessionWrapper {
       case "resume_turn":
         return await this.runPrompt({
           type, entryId: command.entryId,
-          message: "Continue the interrupted task from the last confirmed step in the user's language. Check the outcome of any unfinished operation before repeating it.",
+          message: RESUME_INSTRUCTION,
         }, promptCounted);
 
       case "prompt":
         return await this.runPrompt(command, promptCounted);
 
       case "abort": {
+        if (this.reconnectWait) {
+          this.lastRunAborted = true;
+          this.reconnectWait.abort();
+        }
         this.forceShutdownOnIdle = true;
         // Arm the forced cleanup now: the reset above ran before this flag,
         // and the final reset only runs once the SDK run has unwound.
@@ -1805,7 +1814,47 @@ export class AgentSessionWrapper {
   }
 
   /** `prompt`: admits the submission, expands its session references, parks it behind a manual compaction, and either starts a run or joins the one streaming. */
-  private async resumeTurn(entryId: unknown, content: string, accept: () => void): Promise<void> {
+  // Keep the original prompt pending across transport failures. The SDK has
+  // already finished any retries of its own; no browser or second POST is needed.
+  private async reconnectTurn(previousId: string | null, stop: AbortSignal): Promise<void> {
+    const manager = this.inner.sessionManager;
+    for (const [index, delayMs] of RECONNECT_DELAYS_MS.entries()) {
+      const tail = manager.getLeafEntry?.();
+      if (tail?.type !== "message" || tail.id === previousId || tail.message.role !== "assistant"
+        || tail.message.stopReason !== "error" || stop.aborted || this.lastRunAborted
+        || !this.isAlive() || this.extensionShutdownRequested || this.pendingPromptCount !== 1) return;
+      const errorMessage = tail.message.errorMessage ?? "";
+      if (!isConnectionFailure(errorMessage)) return;
+      previousId = tail.id;
+      const attempt = index + 1;
+      const wait = new AbortController();
+      this.reconnectWait = wait;
+      this.emit({ type: "auto_retry_start", attempt, maxAttempts: RECONNECT_DELAYS_MS.length, delayMs, errorMessage });
+      try {
+        await delay(delayMs, undefined, { signal: wait.signal });
+      } catch (error) {
+        if (!wait.signal.aborted) throw error;
+      } finally {
+        this.reconnectWait = undefined;
+      }
+      if (wait.signal.aborted || stop.aborted || !this.isAlive() || this.extensionShutdownRequested
+        || this.pendingPromptCount !== 1 || this.arrivingPromptCount || manager.getLeafId() !== tail.id) {
+        this.emit({ type: "auto_retry_end", attempt, success: false, finalError: "Retry cancelled" });
+        return;
+      }
+      let success = false;
+      try {
+        await this.resumeTurn(tail.id, RESUME_INSTRUCTION);
+        const result = manager.getLeafEntry();
+        success = result?.type === "message" && result.message.role === "assistant" && result.message.stopReason === "stop";
+      } finally {
+        this.emit({ type: "auto_retry_end", attempt, success });
+      }
+      if (success) return;
+    }
+  }
+
+  private async resumeTurn(entryId: unknown, content: string, accept?: () => void): Promise<void> {
     // Recheck after MCP preparation. A streaming SDK would steer the message
     // into another run, and an old tab must never continue a newer turn.
     if (this.inner.isStreaming || this.inner.isCompacting || this.inner.isRetrying
@@ -1824,7 +1873,7 @@ export class AgentSessionWrapper {
       if (event.type !== "agent_start") return;
       unsubscribe();
       this.recordModelOnBranch();
-      accept();
+      accept?.();
     });
     try {
       await this.inner.sendCustomMessage({ customType: "pi-web:resume", content, display: false }, { triggerTurn: true });
@@ -1876,7 +1925,7 @@ export class AgentSessionWrapper {
       if (this.chatOnlyExtensionModel && !(model && this.inner.modelRuntime.getModel(model.provider, model.id))) {
         throw chatOnlyExtensionModelError(this.chatOnlyExtensionModel.provider, this.chatOnlyExtensionModel.id);
       }
-      this.ui.renewExtensionUiStop();
+      const stop = this.ui.renewExtensionUiStop();
       const promptImages = command.images as Array<{ type: "image"; data: string; mimeType: string }> | undefined;
       const streamingBehavior = command.streamingBehavior as "steer" | "followUp" | undefined;
       let preflightAccepted = false;
@@ -1971,6 +2020,8 @@ export class AgentSessionWrapper {
           acceptPreflight();
         },
       });
+      const previousId = this.inner.sessionManager.getLeafId?.() ?? null;
+      this.reconnectWait?.abort();
       let prompt: Promise<void>;
       try {
         if (resuming) {
@@ -1992,6 +2043,13 @@ export class AgentSessionWrapper {
         acceptPreflight();
         const continuation = this.waitForCompactionContinuation();
         if (continuation) await continuation;
+        if (!streamingBehavior && !released) {
+          try {
+            await this.reconnectTurn(previousId, stop);
+          } catch (error) {
+            this.emitPiWeb({ type: "prompt_error", errorMessage: error instanceof Error ? error.message : String(error) });
+          }
+        }
         finishPrompt();
         if (!streamingBehavior && !released) this.emit(this.promptDoneEvent());
       }, (error) => {
@@ -2308,6 +2366,7 @@ export class AgentSessionWrapper {
   destroy(): void {
     if (!this._alive) return;
     this._alive = false;
+    this.reconnectWait?.abort();
     this.closingAt ??= Date.now();
     this.disposeMcpHost();
     // Tell attached SSE listeners to drop this instance so the browser
@@ -2375,6 +2434,7 @@ export class AgentSessionWrapper {
     // Closing starts before the first await, so a request that arrives while
     // extensions shut down starts a fresh wrapper instead of prompting this one.
     this.closing = true;
+    this.reconnectWait?.abort();
     this.closingAt ??= Date.now();
 
     this.shutdownPromise = (async () => {
